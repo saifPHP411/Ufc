@@ -1,10 +1,12 @@
 from datetime import timedelta
 from decimal import Decimal as D
+from email.message import Message
 from unittest import TestCase
 from unittest.mock import patch
+from urllib.error import HTTPError
 
 from engine import iso, timestamp
-from trade_latency import measure, print_series
+from trade_latency import TradeRequests, measure, print_series
 
 EPOCH = timestamp("2026-11-21T18:00:00Z")
 TICKER = "KXUFCMOV-EXAMPLE-REDSUB"
@@ -36,6 +38,16 @@ class TradeLatencyTests(TestCase):
         _, report = measure(list(map(at, [0, 10, 40])), prices, at(40))
         self.assertEqual(report[30]["before_close"], 0)
         self.assertEqual(report[30]["observed"], [])
+
+    @patch("trade_latency.time.sleep")
+    @patch("trade_latency.time.monotonic", return_value=1)
+    @patch("trade_latency.get")
+    def test_respects_retry_after_across_trade_requests(self, get, _clock, sleep):
+        headers = Message()
+        headers["Retry-After"] = "12"
+        get.side_effect = [HTTPError("https://example.com", 429, "limit", headers, None), {"trades": []}]
+        self.assertEqual(TradeRequests()("/markets/trades", ticker=TICKER), {"trades": []})
+        self.assertEqual(sleep.call_args_list[-1].args, (12,))
 
     @patch("trade_latency.paginate")
     def test_combines_cutoff_sources_and_groups_simultaneous_prints(self, pages):

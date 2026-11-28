@@ -11,8 +11,11 @@ from math import ceil, floor
 from pathlib import Path
 from statistics import median
 import sys
+from threading import Lock
+import time
+from urllib.error import HTTPError
 
-from bot import API, SERIES, is_submission, now, positive, write_json
+from bot import API, SERIES, get, is_submission, now, positive, write_json
 from collect_data import markets, request
 from engine import ONE, ZERO, iso, number, timestamp
 
@@ -24,10 +27,35 @@ MOVE = Decimal("0.05")
 FOLLOWUP = timedelta(seconds=5)
 
 
+class TradeRequests:
+    def __init__(self):
+        self.lock = Lock()
+        self.next_time = 0.0
+
+    def __call__(self, path, **params):
+        for attempt in range(6):
+            with self.lock:
+                time.sleep(max(0, self.next_time - time.monotonic()))
+                self.next_time = time.monotonic() + 1
+            try:
+                return get(path, **params)
+            except OSError as error:
+                if attempt == 5 or (isinstance(error, HTTPError) and error.code not in {429, 500, 502, 503, 504}):
+                    raise
+                retry = error.headers.get("Retry-After", "") if isinstance(error, HTTPError) else ""
+                backoff = min(90, int(retry)) if retry.isdigit() else min(60, 10 * (attempt + 1))
+                with self.lock:
+                    self.next_time = max(self.next_time, time.monotonic() + backoff)
+
+
+trade_request = TradeRequests()
+
+
 def paginate(path, field, **params):
     seen = set()
     while True:
-        response = request(path, **params)
+        fetch = trade_request if field == "trades" else request
+        response = fetch(path, **params)
         yield from response[field]
         cursor = response.get("cursor")
         if not cursor:
