@@ -1,0 +1,105 @@
+name: Collect UFC market data
+
+on:
+  push:
+    paths:
+      - .github/workflows/collect-kalshi.yml
+      - collect_data.py
+      - tests_collect.py
+  workflow_dispatch:
+    inputs:
+      capture_seconds:
+        description: "Number of seconds to record public quotes (maximum 18000)"
+        default: 3600
+        type: number
+  schedule:
+    - cron: "43 14 5 12 *"
+    - cron: "13 18 5 12 *"
+
+permissions:
+  contents: read
+
+jobs:
+  backfill:
+    name: Real archived UFC markets
+    if: github.event_name != 'schedule'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m unittest -v tests_collect
+      - name: Fetch Kalshi archive
+        run: python collect_data.py archive --out reports/archive
+      - name: Encrypt raw archive for the repository owner
+        run: |
+          tar -C reports/archive -czf reports/archive.tar.gz markets.csv minute_quotes.csv settlements.csv
+          openssl cms -encrypt -binary -aes-256-gcm -outform DER \
+            -in reports/archive.tar.gz -out reports/archive.cms data/research-data-recipient.pem
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ufc-market-archive
+          path: |
+            reports/archive/summary.json
+            reports/archive.cms
+          if-no-files-found: error
+
+  capture:
+    name: Public order-book capture
+    runs-on: ubuntu-latest
+    timeout-minutes: 335
+    steps:
+      - name: Set capture window
+        id: settings
+        env:
+          EVENT: ${{ github.event_name }}
+          REQUESTED_SECONDS: ${{ inputs.capture_seconds }}
+        run: |
+          case "$EVENT" in
+            schedule)
+              if [ "$(date -u +%F)" = 2026-12-05 ]; then
+                printf 'seconds=14400\n' >> "$GITHUB_OUTPUT"
+              fi
+              ;;
+            workflow_dispatch)
+              if [[ ! "$REQUESTED_SECONDS" =~ ^[0-9]{1,5}$ ]] || (( REQUESTED_SECONDS < 1 || REQUESTED_SECONDS > 18000 )); then
+                printf 'Capture duration must be between 1 and 18000 seconds.\n' >&2
+                exit 2
+              fi
+              printf 'seconds=%s\n' "$REQUESTED_SECONDS" >> "$GITHUB_OUTPUT"
+              ;;
+            *)
+              printf 'seconds=1\n' >> "$GITHUB_OUTPUT"
+              ;;
+          esac
+      - uses: actions/checkout@v4
+        if: steps.settings.outputs.seconds != ''
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        if: steps.settings.outputs.seconds != ''
+        with:
+          python-version: "3.12"
+      - name: Save timestamped quotes and displayed sizes
+        if: steps.settings.outputs.seconds != ''
+        env:
+          SECONDS_TO_CAPTURE: ${{ steps.settings.outputs.seconds }}
+        run: python -u collect_data.py live --seconds "$SECONDS_TO_CAPTURE" --out reports/capture
+      - name: Encrypt raw capture for the repository owner
+        if: steps.settings.outputs.seconds != ''
+        run: |
+          tar -C reports/capture -czf reports/capture.tar.gz quotes.csv markets.csv
+          openssl cms -encrypt -binary -aes-256-gcm -outform DER \
+            -in reports/capture.tar.gz -out reports/capture.cms data/research-data-recipient.pem
+      - uses: actions/upload-artifact@v4
+        if: always() && steps.settings.outputs.seconds != ''
+        with:
+          name: ufc-market-capture
+          path: |
+            reports/capture/summary.json
+            reports/capture.cms
+          if-no-files-found: error

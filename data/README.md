@@ -1,5 +1,21 @@
 # Historical holdout inputs
 
+## Collect the market side automatically
+
+The [Collect UFC market data workflow](https://github.com/saifPHP411/Ufc/actions/workflows/collect-kalshi.yml) writes two artifacts. `ufc-market-archive` contains real settlement rows and one-minute market data. Use those minute bars for market selection and alignment checks. They omit displayed sizes and cannot drive the seconds-level backtest. `ufc-market-capture` records current best YES bid and ask with their displayed sizes and local UTC receipt times. Missing or crossed books stay missing. If there are no open markets, the summary makes that explicit. Public Actions artifacts contain the aggregate summary and an encrypted `.cms` archive. Use the private decryption key delivered with the historical CSV bundle. Keep the key private.
+
+Two overlapping automatic captures are scheduled for December 5, 2026, around the Riyadh card. Runs start at 14:43 and 18:13 UTC, each for four hours, subject to GitHub runner arrival and Kalshi listings. The manual run option can collect other cards. Retain the output from all capture windows with their timestamps. Each capture includes public contract metadata so the reported bout IDs can be matched to the visual source.
+
+```bash
+python collect_data.py archive --out reports/archive
+python collect_data.py live --seconds 14400 --out reports/capture
+openssl cms -decrypt -binary -inform DER -in capture.cms -inkey /path/to/ufc-data-key.pem \
+  -out capture.tar.gz
+tar -xzf capture.tar.gz
+```
+
+Historical full depth can also be obtained from a provider with archive access. [KacData](https://kacdata.com/faq) documents a free account tier for older L2 data. The strategy also needs continuous, independently timestamped signals from a trained model using footage you can access. Round summaries and settlement outcomes cannot supply those signals.
+
 For GitHub Actions, place exportable input files in `data/holdout/`. For files you cannot publish, use `python verify.py --dataset /path/to/private/holdout` from a trusted local checkout with Python 3.11 or later. This repository is public.
 
 Required files:
