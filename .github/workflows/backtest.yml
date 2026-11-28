@@ -1,0 +1,56 @@
+name: UFC backtest
+
+on:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  replay:
+    name: Synthetic replay
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m unittest -v tests tests_verify
+      - name: Run the synthetic latency sweep
+        run: |
+          mkdir -p reports
+          python bot.py replay --config examples/config.synthetic.json \
+            --quotes examples/quotes.synthetic.csv --signals examples/signals.synthetic.csv \
+            --delays 0 10 30 45 60 --out reports/synthetic-replay.json
+          printf '%s\n' '## Synthetic replay' '' \
+            'The fixtures exercise latency and execution accounting. They contain no UFC results.' \
+            >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: synthetic-replay
+          path: reports/synthetic-replay.json
+          if-no-files-found: error
+
+  historical:
+    name: Historical profitability
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Check the historical holdout
+        run: python verify.py --dataset data/holdout --out reports/verification.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: historical-verification
+          path: reports/verification.json
+          if-no-files-found: warn

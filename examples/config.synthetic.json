@@ -1,0 +1,17 @@
+{
+  "fights": [
+    {
+      "fight_id": "example-bout",
+      "red": "SYNTH-RED-SUB",
+      "blue": "SYNTH-BLUE-SUB",
+      "red_name": "Example Red",
+      "blue_name": "Example Blue"
+    }
+  ],
+  "settings": {
+    "fight_risk_dollars": "10.00",
+    "order_budget_dollars": "4.00",
+    "execution_ms": 500,
+    "fee_multiplier": "1"
+  }
+}

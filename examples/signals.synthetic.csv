@@ -1,0 +1,4 @@
+event_time,available_time,fight_id,red_score,blue_score
+2026-01-01T10:00:00Z,2026-01-01T10:00:00Z,example-bout,0.10,0.05
+2026-01-01T10:00:01Z,2026-01-01T10:00:01Z,example-bout,0.95,0.02
+2026-01-01T10:00:20Z,2026-01-01T10:00:20Z,example-bout,0.15,0.10
