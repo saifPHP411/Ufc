@@ -17,6 +17,7 @@ from engine import BOOK_FIELDS, SIGNAL_FIELDS, Book, Signal, load_config, run, r
 
 PRIMARY_DELAY = 30
 STRESS_DELAY = 45
+INPUT_BUFFER_MS = 1000
 MIN_CARDS = 8
 MIN_FIGHTS = 20
 MIN_TRADES = 30
@@ -142,14 +143,14 @@ def evaluate(directory):
         return {"verdict": "BLOCKED", "reason": "Missing holdout inputs", "missing": absent}
     manifest, hashes, fights, settings, bouts, books, signals, by_fight = load_holdout(directory)
 
-    primary = run(fights, settings, books, signals, PRIMARY_DELAY)
+    primary = run(fights, settings, books, signals, PRIMARY_DELAY, processing_ms=INPUT_BUFFER_MS)
     stress_settings = replace(
         settings, execution_ms=settings.execution_ms + 500,
         slippage_dollars=max(Decimal("0.02"), settings.slippage_dollars + Decimal("0.01")),
         fee_multiplier=settings.fee_multiplier * Decimal("1.25"),
     )
-    stress = run(fights, stress_settings, books, signals, STRESS_DELAY)
-    diagnostic = run(fights, settings, books, signals, 10)
+    stress = run(fights, stress_settings, books, signals, STRESS_DELAY, processing_ms=INPUT_BUFFER_MS)
+    diagnostic = run(fights, settings, books, signals, 10, processing_ms=INPUT_BUFFER_MS)
     per_card = dict.fromkeys(sorted({card for card, _, _ in bouts.values()}), Decimal(0))
     for trade in primary["trades"]:
         card = bouts[trade["fight_id"]][0]
@@ -164,7 +165,8 @@ def evaluate(directory):
         rng = random.Random(SEED)
         exceedances = 0
         for _ in range(BASELINES):
-            baseline = run(fights, settings, books, list(shuffled_signals(by_fight, rng)), PRIMARY_DELAY)
+            baseline = run(fights, settings, books, list(shuffled_signals(by_fight, rng)), PRIMARY_DELAY,
+                           processing_ms=INPUT_BUFFER_MS)
             exceedances += Decimal(baseline["net_if_all_open_settle_zero"]) >= observed
         p_value = (exceedances + 1) / (BASELINES + 1)
 
@@ -193,6 +195,7 @@ def evaluate(directory):
         "stress_45s": market_metrics(stress), "diagnostic_10s": market_metrics(diagnostic),
         "card_bootstrap_95pct_lower_net_per_card": str(lower),
         "shift_control_p_value": p_value,
+        "feed_processing_allowance_ms": INPUT_BUFFER_MS,
     }
 
 

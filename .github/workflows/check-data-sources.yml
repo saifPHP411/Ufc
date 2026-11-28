@@ -1,0 +1,45 @@
+name: UFC data source checks
+
+on:
+  push:
+    paths:
+      - .github/workflows/check-data-sources.yml
+      - ingest_depth.py
+      - prepare_frames.py
+      - requirements-data.txt
+      - tests_ingest.py
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  sources:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Test ingestion and clock alignment
+        run: |
+          command -v ffmpeg || (sudo apt-get update && sudo apt-get install -y ffmpeg)
+          python -m unittest -v tests tests_collect tests_ingest tests_verify
+      - name: Inspect the public provider catalog and sample
+        run: |
+          python -m pip install -r requirements-data.txt
+          mkdir -p source-inputs reports
+          curl --fail --silent --show-error --location --retry 2 --max-time 90 \
+            https://api.kacdata.com/v1/kalshi/markets.parquet -o source-inputs/catalog.parquet
+          curl --fail --silent --show-error --location --retry 2 --max-time 90 \
+            https://api.kacdata.com/examples/kalshi/l2 -o source-inputs/example.parquet
+          python ingest_depth.py audit --catalog source-inputs/catalog.parquet \
+            --sample source-inputs/example.parquet --out reports/source-audit.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: source-audit
+          path: reports/source-audit.json
+          if-no-files-found: error

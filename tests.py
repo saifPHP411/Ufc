@@ -48,6 +48,11 @@ class ReplayTests(TestCase):
         report = run([FIGHT], SETTINGS, books, [signal(0, "0.90", available=5)], 0)
         self.assertTrue(report["fights"]["test"]["open_position"]["entry_time"].endswith("10:00:06Z"))
 
+    def test_processing_time_is_on_top_of_modeled_feed_delay(self):
+        quotes = [book(30), book(31), book(32)]
+        report = run([FIGHT], SETTINGS, quotes, [signal(0, "0.95")], 30, processing_ms=1000)
+        self.assertTrue(report["fights"]["test"]["open_position"]["entry_time"].endswith("10:00:32Z"))
+
     def test_exit_requires_real_depth_and_follows_settlement(self):
         books = [book(1), book(2, "0.05", "0.10", "1"),
                  Book(time(3), "test", "RED", CLOSED), book(4, "0.05", "0.10", "1"),

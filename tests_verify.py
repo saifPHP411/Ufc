@@ -47,9 +47,9 @@ class VerificationTests(TestCase):
         with (data / "quotes.csv").open("w", encoding="utf-8", newline="") as stream:
             writer = csv.writer(stream)
             writer.writerow(["time", "fight_id", "ticker", "status", "bid", "ask", "bid_size", "ask_size", "settlement"])
-            for second in (0, 10, 20, 30, 31, 32, 33, 40, 50):
+            for second in (0, 10, 20, 30, 31, 32, 33, 34, 40, 50):
                 for ticker in (red, blue):
-                    bid, ask = ("0.50", "0.54") if ticker == red and second in (32, 33) else ("0.28", "0.30")
+                    bid, ask = ("0.50", "0.54") if ticker == red and second in (33, 34) else ("0.28", "0.30")
                     writer.writerow([f"2026-01-02T10:00:{second:02d}Z", "example", ticker, "open", bid, ask, 20, 20, ""])
             for ticker in (red, blue):
                 writer.writerow(["2026-01-02T10:00:52Z", "example", ticker, "settled", "", "", "", "", "0"])

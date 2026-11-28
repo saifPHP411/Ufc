@@ -62,3 +62,47 @@ Kalshi archives markets, executions, and candles in its public API. For timestam
 - [Kalshi historical data](https://docs.kalshi.com/getting_started/historical_data)
 - [Kalshi public order book](https://docs.kalshi.com/api-reference/market/get-market-orderbook)
 - [Example historical BBO data format](https://kalshieye.com/data/kalshi/)
+
+## Import historical book depth
+
+The [source-check workflow](https://github.com/saifPHP411/Ufc/actions/workflows/check-data-sources.yml) reads KacData's public market catalog and verifies the importer against the provider's public Bitcoin-market sample. The catalog establishes UFC market coverage. The replay test still needs the UFC Parquet files. The UFC depth downloads require a KacData API key, and the documented free tier applies to older dates.
+
+With a configured fight list and independently timed fight windows, the downloader uses `KACDATA_API_KEY` from the process environment. Provide the credential through a protected environment. Raw inputs can stay in the ignored `data/raw/` folder.
+
+```bash
+pip install -r requirements-data.txt
+python ingest_depth.py fetch --config data/holdout/config.json \
+  --bouts data/holdout/manifest.json --archive data/raw
+python ingest_depth.py convert --config data/holdout/config.json \
+  --bouts data/holdout/manifest.json --archive data/raw --out data/holdout/quotes.csv
+```
+
+For existing files, use `data/raw/l2/YYYY-MM-DD/TICKER.parquet` and `data/raw/lifecycle/YYYY-MM-DD.parquet`. The importer confirms the fighter, market method, and final payout against Kalshi. It uses provider message order, the later of receipt time and source time, and the opposite bid for each YES ask. It withholds quotes after halts until a fresh snapshot and writes gaps as gaps. Fights whose data miss the replay coverage requirements remain ineligible for verification.
+
+## Align footage to venue time
+
+Use the original timed recording or authorized footage plus independent time anchors, for example a verified round start and a later known point in the same continuous segment. Recover time from the actual venue clock or a separately logged occurrence timestamp. Market movements and the release time of an edited replay cannot supply those anchors. Place edits, replays, and missing footage outside each continuous segment. A timing gap may cause verification to fail.
+
+Example `anchors.json` for one continuous excerpt:
+
+```json
+{
+  "segments": [{
+    "fight_id": "MATCH_CONFIG_ID",
+    "video": "authorized-fight.mp4",
+    "video_start_seconds": 120.0,
+    "video_end_seconds": 135.0,
+    "venue_start": "2026-11-21T15:10:00Z",
+    "venue_end": "2026-11-21T15:10:15Z",
+    "clock_error_ms": 200
+  }]
+}
+```
+
+```bash
+python prepare_frames.py --anchors anchors.json --out data/raw/aligned-frames
+python vision.py frames --frames data/raw/aligned-frames/frames.csv --holdout-only \
+  --model threat-model.json --signals data/holdout/signals.csv
+```
+
+The extractor uses each sampled frame's decoder timestamp. It writes a conservative availability floor from the supplied clock uncertainty and processing time. The historical verifier adds a separate one-second processing and clock allowance to its feed-delay scenarios. Measure a larger delay when observed, and retain the alignment evidence with the experiment. Complete the manifest hashes after conversion, before opening the holdout report.

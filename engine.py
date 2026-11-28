@@ -337,15 +337,15 @@ def process_book(state, book, settings):
     return None
 
 
-def run(fights, settings, books, signals, delay_seconds):
-    if delay_seconds < 0:
-        raise ValueError("The delay must be nonnegative.")
+def run(fights, settings, books, signals, delay_seconds, *, processing_ms=0):
+    if delay_seconds < 0 or processing_ms < 0:
+        raise ValueError("Feed and processing delays must be nonnegative.")
     by_id = {fight.fight_id: fight for fight in fights}
     states = {fight_id: FightState() for fight_id in by_id}
     seen_books = set()
     seen_signals = set()
     timeline = []
-    delay = timedelta(seconds=delay_seconds)
+    delay = timedelta(seconds=delay_seconds, milliseconds=processing_ms)
     for book in books:
         fight = by_id.get(book.fight_id)
         if fight is None or book.ticker not in (fight.red, fight.blue):
