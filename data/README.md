@@ -106,3 +106,11 @@ python vision.py frames --frames data/raw/aligned-frames/frames.csv --holdout-on
 ```
 
 The extractor uses each sampled frame's decoder timestamp. It writes a conservative availability floor from the supplied clock uncertainty and processing time. The historical verifier adds a separate one-second processing and clock allowance to its feed-delay scenarios. Measure a larger delay when observed, and retain the alignment evidence with the experiment. Complete the manifest hashes after conversion, before opening the holdout report.
+
+## Measure latency on the real trade tape
+
+```bash
+python trade_latency.py --end 2026-11-28T16:00:00Z --out reports/trade-latency.json
+```
+
+The diagnostic uses each submission contract's public non-block trades in the final 20 minutes before its published close, restricted by its opening time. It detects a YES price rise of at least five cents against a recent ten-second reference, with 60 seconds between triggers per contract. At each tested delay, it measures whether a further trade printed within five seconds and where that print landed relative to the trigger price. These are counts of past prints. They provide context for latency and market activity while executable depth and synchronized footage are being assembled.

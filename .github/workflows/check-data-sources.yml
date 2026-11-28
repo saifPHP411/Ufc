@@ -8,6 +8,8 @@ on:
       - prepare_frames.py
       - requirements-data.txt
       - tests_ingest.py
+      - trade_latency.py
+      - tests_latency.py
   workflow_dispatch:
 
 permissions:
@@ -27,7 +29,7 @@ jobs:
       - name: Test ingestion and clock alignment
         run: |
           command -v ffmpeg || (sudo apt-get update && sudo apt-get install -y ffmpeg)
-          python -m unittest -v tests tests_collect tests_ingest tests_verify
+          python -m unittest -v tests tests_collect tests_ingest tests_latency tests_verify
       - name: Inspect the public provider catalog and sample
         run: |
           python -m pip install -r requirements-data.txt
@@ -42,4 +44,25 @@ jobs:
         with:
           name: source-audit
           path: reports/source-audit.json
+          if-no-files-found: error
+
+  trade-tape:
+    name: Real UFC trade latency diagnostic
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Measure observed trade activity
+        run: |
+          python -m unittest -v tests_latency
+          python trade_latency.py --end 2026-11-28T16:00:00Z --out reports/trade-latency.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ufc-trade-latency
+          path: reports/trade-latency.json
           if-no-files-found: error
